@@ -10,6 +10,8 @@ is deterministic — two runs produce byte-identical files.
 Usage:
     python3 main.py            # writes entry.png next to this file
     python3 main.py out.png    # writes to the given path instead
+    # When MAKEFUN_OUTPUT_DIR is set (the make.fun grader), entry.png is
+    # written there instead, because the script directory is read-only there.
 """
 
 import os
@@ -36,18 +38,27 @@ GOLD = (232, 184, 75)
 NAVY = (20, 38, 63)
 GREY = (107, 114, 128)
 
-FONT_DIR = "/usr/share/fonts/truetype/dejavu"
-SERIF_BOLD = os.path.join(FONT_DIR, "DejaVuSerif-Bold.ttf")
-SANS = os.path.join(FONT_DIR, "DejaVuSans.ttf")
-SANS_BOLD = os.path.join(FONT_DIR, "DejaVuSans-Bold.ttf")
+FONT_DIRS = (
+    "/usr/share/fonts/truetype/dejavu",
+    "/usr/share/fonts/TTF",
+    "/usr/share/fonts/dejavu",
+)
+SERIF_BOLD = "DejaVuSerif-Bold.ttf"
+SANS = "DejaVuSans.ttf"
+SANS_BOLD = "DejaVuSans-Bold.ttf"
 
 
-def load_font(path, size):
-    """Return a TrueType font, falling back to Pillow's default bitmap font."""
-    try:
-        return ImageFont.truetype(path, size)
-    except (OSError, IOError):
-        return ImageFont.load_default()
+def load_font(name, size):
+    """Return a TrueType font, trying the standard DejaVu locations.
+
+    Raises OSError if the font file is found nowhere: a silently degraded
+    bitmap fallback would wreck the layout, so fail loudly instead.
+    """
+    for directory in FONT_DIRS:
+        path = os.path.join(directory, name)
+        if os.path.isfile(path):
+            return ImageFont.truetype(path, size)
+    raise OSError("font not found in %s: %s" % (FONT_DIRS, name))
 
 
 FONTS = {
@@ -288,6 +299,10 @@ def draw_footer(draw, strip_bottom):
 def main(argv):
     if len(argv) > 1:
         out_path = argv[1]
+    elif os.environ.get("MAKEFUN_OUTPUT_DIR"):
+        # The grader runs with a read-only script dir and cwd /: write the
+        # image to the writable output dir it provides.
+        out_path = os.path.join(os.environ["MAKEFUN_OUTPUT_DIR"], "entry.png")
     else:
         here = os.path.dirname(os.path.abspath(__file__))
         out_path = os.path.join(here, "entry.png")
